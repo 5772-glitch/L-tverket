@@ -16,12 +16,12 @@
 <div id="login" class="login">
  <div class="loginbox">
   <h1>Låtverket</h1><p>En plats för låtidéer, ord och musik.</p>
-  <input id="loginName" placeholder="Ditt namn" aria-label="Ditt namn">
-  <button class="primary" onclick="enterApp()">Gå in i Låtverket</button>
+  <button class="primary" onclick="loginWithGoogle()">Fortsätt med Google</button>
+  <p class="muted" id="loginStatus" style="margin-top:14px"></p>
  </div>
 </div>
 <div id="app" class="app hidden">
-<header class="top"><div class="brand">Låtverket <small>ORD · TONER · IDÉER</small></div><div class="row" style="flex:0;align-items:center"><span class="muted" id="welcome"></span><button class="hamb" aria-label="Öppna meny" onclick="toggleMenu()">☰</button></div></header>
+<header class="top"><div class="brand">Låtverket <small>ORD · TONER · IDÉER</small></div><div class="row" style="flex:0;align-items:center"><span class="muted" id="welcome"></span><button class="secondary" onclick="logout()">Logga ut</button><button class="hamb" aria-label="Öppna meny" onclick="toggleMenu()">☰</button></div></header>
 <div class="layout">
 <aside class="sidebar" id="sidebar">
  <div class="navlabel">ARBETSPLATS</div>
@@ -45,7 +45,9 @@
 const KEY='latverket_v1';let db={songs:[],folders:[]};let currentSong=null,metronomeTimer=null,metroOn=false,beat=0,recording=null,recorder=null,recordedChunks=[];
 function load(){try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db))}
-function enterApp(){const n=document.getElementById('loginName').value.trim();localStorage.setItem('latverket_name',n||'Musikskapare');document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('welcome').textContent='Hej, '+(n||'musikskapare');load();showPage('home')}
+function enterApp(user){const n=(user&&user.displayName)||'Musikskapare';document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('welcome').textContent='Hej, '+n;load();showPage('home')}
+async function loginWithGoogle(){const status=document.getElementById('loginStatus');try{status.textContent='Öppnar Google-inloggning…';const provider=new firebase.auth.GoogleAuthProvider();await firebase.auth().signInWithPopup(provider)}catch(e){status.textContent='Inloggningen misslyckades: '+(e.message||'Försök igen.')}} 
+async function logout(){try{await firebase.auth().signOut();document.getElementById('app').classList.add('hidden');document.getElementById('login').classList.remove('hidden')}catch(e){alert('Kunde inte logga ut.')}}
 function toggleMenu(){document.getElementById('sidebar').classList.toggle('hidden')}
 function showPage(name){document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===name));const c=document.getElementById('content');if(innerWidth<760)document.getElementById('sidebar').classList.add('hidden');const pages={home:homePage,songs:songsPage,folders:foldersPage,assistant:assistantPage,template:templatePage,titles:titlesPage,library:libraryPage,chordgen:chordgenPage,cover:coverPage,metronome:metronomePage,tuner:tunerPage};c.innerHTML=(pages[name]||homePage)()}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
@@ -84,7 +86,25 @@ function toggleMetro(){if(metroOn){clearInterval(metronomeTimer);metroOn=false;d
 function tunerPage(){return `<h1>Gitarrstämning</h1><p class="muted">Spela en sträng nära mikrofonen och se vilken ton som ligger närmast.</p><div class="panel" style="text-align:center"><button class="primary" id="tunerButton" onclick="startTuner()">Starta stämapparaten</button><div style="font-size:54px;color:var(--green);margin:22px" id="tunerNote">–</div><div id="tunerHz" class="muted">Väntar på ljud…</div><p class="muted">Standardstämning: E – A – D – G – B – E</p></div>`}
 let tunerStream=null,tunerFrame=null;async function startTuner(){try{tunerStream=await navigator.mediaDevices.getUserMedia({audio:true});const ctx=new (window.AudioContext||window.webkitAudioContext)(),src=ctx.createMediaStreamSource(tunerStream),an=ctx.createAnalyser();an.fftSize=4096;src.connect(an);const data=new Float32Array(an.fftSize);function detect(){an.getFloatTimeDomainData(data);let rms=Math.sqrt(data.reduce((s,v)=>s+v*v,0)/data.length);if(rms>.01){let corr=0,best=0;for(let lag=60;lag<1000;lag++){let sum=0;for(let i=0;i<data.length-lag;i++)sum+=data[i]*data[i+lag];if(sum>best){best=sum;corr=lag}}if(corr){const hz=ctx.sampleRate/corr,note=Math.round(69+12*Math.log2(hz/440)),names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];document.getElementById('tunerNote').textContent=names[(note+120)%12]+(Math.floor(note/12)-1);document.getElementById('tunerHz').textContent=hz.toFixed(1)+' Hz'}}tunerFrame=requestAnimationFrame(detect)}detect();document.getElementById('tunerButton').textContent='Mikrofon aktiv'}catch(e){alert('Mikrofonen kunde inte startas. Kontrollera webbläsarens mikrofontillstånd.')}} 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function attr(s){return esc(s).replace(/\n/g,' ')}
-window.addEventListener('load',()=>{const n=localStorage.getItem('latverket_name');if(n){document.getElementById('loginName').value=n;enterApp()}});
+
 const observer=new MutationObserver(()=>{if(document.getElementById('progressions')&&!document.getElementById('progressions').innerHTML)showProgressions();if(document.getElementById('drumGrid')&&!document.getElementById('drumGrid').innerHTML)drawDrums()});observer.observe(document.getElementById('content'),{childList:true});
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDqE4GGnXuIqyZ-6a8zYjiJIIVlTKWg3uE",
+  authDomain: "latverket.firebaseapp.com",
+  projectId: "latverket",
+  storageBucket: "latverket.firebasestorage.app",
+  messagingSenderId: "1040170827780",
+  appId: "1:1040170827780:web:e698a6e5e72138832db551",
+  measurementId: "G-KW14ET8275"
+};
+firebase.initializeApp(firebaseConfig);
+firebase.auth().onAuthStateChanged(user=>{
+  if(user) enterApp(user);
+  else {document.getElementById('app').classList.add('hidden');document.getElementById('login').classList.remove('hidden');}
+});
 </script>
 </body></html>
